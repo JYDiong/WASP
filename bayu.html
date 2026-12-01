@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Bayu – WASP</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet-velocity@2.1.4/dist/leaflet-velocity.min.css" />
@@ -31,7 +32,7 @@
       justify-content: center;
       align-items: center;
       gap: 16px;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
     }
     select {
       background-color: #1e293b;
@@ -48,14 +49,41 @@
       font-weight: 600;
       margin-left: 6px;
     }
-    input[type=range] {
-      width: 75%;
-      max-width: 620px;
+    .slider-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    input[type="range"] {
+      flex: 1;
+      cursor: pointer;
+    }
+    .step-btn {
+      padding: 6px 12px;
+      border: 1px solid #475569;
+      background-color: #1e293b;
+      color: #f8fafc;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease;
+    }
+    .step-btn:hover:not(:disabled) {
+      background-color: #334155;
+    }
+    .step-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
     }
     .key-hint {
       font-size: 0.85rem;
       color: #94a3b8;
-      margin-top: 5px;
+      margin-top: 6px;
     }
     kbd {
       background: #1e293b;
@@ -80,6 +108,7 @@
       background-color: #0284c7;
       padding: 10px 20px;
       border-radius: 5px;
+      font-weight: 600;
     }
     a.button:hover {
       background-color: #0369a1;
@@ -109,9 +138,14 @@
         </div>
       </div>
 
-      <input type="range" id="slider" min="0" max="40" value="0" />
+      <div class="slider-row">
+        <button type="button" class="step-btn" id="prev-btn" aria-label="Previous 3 hours">← -3h</button>
+        <input type="range" id="slider" min="0" max="40" value="0" />
+        <button type="button" class="step-btn" id="next-btn" aria-label="Next 3 hours">+3h →</button>
+      </div>
+
       <div class="key-hint">
-        Tip: Use <kbd>←</kbd> and <kbd>→</kbd> arrow keys to step 3 hours &bull; Hover map for speed &amp; direction
+        Tip: Use buttons or <kbd>←</kbd> and <kbd>→</kbd> arrow keys to step 3 hours &bull; Hover map for speed &amp; direction
       </div>
     </div>
   </header>
@@ -135,6 +169,11 @@
     const levelSelect = document.getElementById("level-select");
     const hourLabel = document.getElementById("hour-label");
     const validTimeLabel = document.getElementById("valid-time");
+    const prevBtn = document.getElementById("prev-btn");
+    const nextBtn = document.getElementById("next-btn");
+
+    const minStep = Number(slider.min);
+    const maxStep = Number(slider.max);
 
     // Scale color/speed range by pressure altitude (m/s)
     const LEVEL_MAX_VEL = {
@@ -155,11 +194,20 @@
       hour12: false
     });
 
+    function updateButtonStates() {
+      const current = Number(slider.value);
+      prevBtn.disabled = current <= minStep;
+      nextBtn.disabled = current >= maxStep;
+    }
+
     async function loadWind() {
-      const fxx = Number(slider.value) * 3;
+      const step = Number(slider.value);
+      const fxx = step * 3;
       const level = levelSelect.value;
       const paddedFxx = String(fxx).padStart(3, "0");
+
       hourLabel.textContent = fxx;
+      updateButtonStates();
 
       try {
         const res = await fetch(`./wind_data/wind_${level}_F${paddedFxx}.json`);
@@ -201,7 +249,18 @@
       }
     }
 
+    function stepForecast(delta) {
+      const nextStep = Number(slider.value) + delta;
+      if (nextStep >= minStep && nextStep <= maxStep) {
+        slider.value = nextStep;
+        loadWind();
+      }
+    }
+
     slider.addEventListener("input", loadWind);
+    prevBtn.addEventListener("click", () => stepForecast(-1));
+    nextBtn.addEventListener("click", () => stepForecast(1));
+
     levelSelect.addEventListener("change", () => {
       levelSelect.blur(); // Return focus so Left/Right arrow keys immediately step forecast hours
       loadWind();
@@ -211,14 +270,12 @@
       if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement.tagName) && document.activeElement !== slider) {
         return;
       }
-      if (e.key === "ArrowLeft" && Number(slider.value) > Number(slider.min)) {
+      if (e.key === "ArrowLeft") {
         e.preventDefault();
-        slider.value = Number(slider.value) - 1;
-        loadWind();
-      } else if (e.key === "ArrowRight" && Number(slider.value) < Number(slider.max)) {
+        stepForecast(-1);
+      } else if (e.key === "ArrowRight") {
         e.preventDefault();
-        slider.value = Number(slider.value) + 1;
-        loadWind();
+        stepForecast(1);
       }
     });
 
